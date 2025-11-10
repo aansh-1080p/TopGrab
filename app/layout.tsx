@@ -5,6 +5,7 @@ import { Manrope } from "next/font/google"
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { JobProvider } from "@/lib/job-context"
+import { Toaster } from "@/components/ui/toaster"
 
 const geist = Geist({
   subsets: ["latin"],
@@ -19,7 +20,7 @@ const manrope = Manrope({
 })
 
 export const metadata: Metadata = {
-  title: "QuickHire - Connect Job Seekers & Employers",
+  title: "TopGrab - Connect Job Seekers & Employers",
   description: "Modern job board platform connecting talented job seekers with top employers",
   generator: "v0.app",
 }
@@ -34,6 +35,7 @@ export default function RootLayout({
       <body>
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
           <JobProvider>{children}</JobProvider>
+          <Toaster />
         </ThemeProvider>
       </body>
     </html>

@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { LoadingSpinner } from "@/components/ui/loading-spinner"
 import { X, Upload, FileText, User, Mail, CheckCircle } from "lucide-react"
 import { useJobs, type Job } from "@/lib/job-context"
+import { useToast } from "@/hooks/use-toast"
 
 interface ApplicationModalProps {
   job: Job | null
@@ -20,11 +21,9 @@ interface ApplicationModalProps {
 }
 
 export function ApplicationModal({ job, isOpen, onClose }: ApplicationModalProps) {
-  const { applyToJob } = useJobs()
+  const { toast } = useToast()
+  const { refreshJobs } = useJobs()
   const [formData, setFormData] = useState({
-    applicantName: "Sarah Chen", // Mock current user
-    applicantEmail: "sarah.chen@email.com", // Mock current user
-    phone: "",
     coverLetter: "",
     resume: null as File | null,
   })
@@ -49,17 +48,57 @@ export function ApplicationModal({ job, isOpen, onClose }: ApplicationModalProps
     setIsSubmitting(true)
 
     try {
-      // Simulate API call delay
-      await new Promise((resolve) => setTimeout(resolve, 2000))
+      // Convert resume file to base64 if provided
+      let resumeBase64 = ''
+      if (formData.resume) {
+        const reader = new FileReader()
+        resumeBase64 = await new Promise<string>((resolve, reject) => {
+          reader.onload = () => resolve(reader.result as string)
+          reader.onerror = reject
+          reader.readAsDataURL(formData.resume!)
+        })
+      }
 
-      applyToJob(job.id, {
-        jobId: job.id,
-        applicantId: 1, // Mock current user ID
-        applicantName: formData.applicantName,
-        applicantEmail: formData.applicantEmail,
-        coverLetter: formData.coverLetter,
-        resume: formData.resume?.name,
+      // Convert job.id to string (handles both number and string IDs)
+      const jobId = String(job.id)
+
+      // Submit application to API
+      const response = await fetch('/api/applications', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          jobId: jobId,
+          coverLetter: formData.coverLetter,
+          resume: resumeBase64,
+        }),
       })
+
+      if (!response.ok) {
+        // Check if response is JSON before parsing
+        const contentType = response.headers.get('content-type')
+        let errorData
+        if (contentType && contentType.includes('application/json')) {
+          errorData = await response.json()
+        } else {
+          // Response is not JSON - might be HTML redirect
+          const text = await response.text()
+          if (text.includes('<!DOCTYPE') || text.includes('<html')) {
+            throw new Error('Session expired. Please log in again.')
+          }
+          try {
+            errorData = JSON.parse(text)
+          } catch {
+            throw new Error('Failed to submit application. Please try again.')
+          }
+        }
+        throw new Error(errorData.message || 'Failed to submit application')
+      }
+
+      // Refresh jobs to update applicant counts
+      await refreshJobs()
 
       setIsSuccess(true)
 
@@ -67,16 +106,18 @@ export function ApplicationModal({ job, isOpen, onClose }: ApplicationModalProps
       setTimeout(() => {
         setIsSuccess(false)
         setFormData({
-          applicantName: "Sarah Chen",
-          applicantEmail: "sarah.chen@email.com",
-          phone: "",
           coverLetter: "",
           resume: null,
         })
         onClose()
       }, 2000)
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to submit application:", error)
+      toast({
+        title: "Error",
+        description: error.message || "Failed to submit application. Please try again.",
+        variant: "destructive",
+      })
     } finally {
       setIsSubmitting(false)
     }

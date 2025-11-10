@@ -12,7 +12,7 @@ export default function Loading() {
             <div className="flex items-center space-x-8">
               <div className="flex items-center space-x-2">
                 <Briefcase className="h-8 w-8 text-primary" />
-                <span className="font-geist text-2xl font-bold text-foreground">QuickHire</span>
+                <span className="font-geist text-2xl font-bold text-foreground">TopGrab</span>
               </div>
               <div className="hidden md:flex space-x-6">
                 <Skeleton className="h-4 w-12" />

@@ -37,8 +37,8 @@ export default function JobSeekerDashboard() {
       <MainNav currentPage="jobs" notifications={3} userType="job-seeker" />
 
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Breadcrumb */}
-        <BreadcrumbNav items={breadcrumbItems} className="mb-6" />
+        {/* Breadcrumb - Hide Home button when logged in */}
+        <BreadcrumbNav items={breadcrumbItems} className="mb-6" hideHome={true} />
 
         <div className="flex gap-8">
           {/* Profile Card - Always Visible */}
@@ -164,7 +164,44 @@ export default function JobSeekerDashboard() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => removeApplication(application.id)}
+                              onClick={async () => {
+                                // Use mongoId (MongoDB ObjectId string) if available, otherwise use numeric id
+                                const applicationId = (application as any).mongoId || application.id
+                                
+                                console.log('🔴 Trash icon clicked!', {
+                                  numericId: application.id,
+                                  mongoId: (application as any).mongoId,
+                                  applicationId: applicationId,
+                                  application: application,
+                                })
+                                
+                                // Call the API to delete from database
+                                try {
+                                  const response = await fetch(`/api/my-applications/${applicationId}`, {
+                                    method: 'DELETE',
+                                    credentials: 'include',
+                                    cache: 'no-store',
+                                  })
+                                  
+                                  console.log('🗑️ Delete API response:', {
+                                    status: response.status,
+                                    ok: response.ok,
+                                  })
+                                  
+                                  if (response.ok) {
+                                    // Remove from local state after successful API call
+                                    removeApplication(application.id)
+                                    console.log('✅ Application deleted successfully')
+                                  } else {
+                                    const errorData = await response.json()
+                                    console.error('❌ Delete failed:', errorData)
+                                    alert(`Failed to delete: ${errorData.message || 'Unknown error'}`)
+                                  }
+                                } catch (error: any) {
+                                  console.error('❌ Error deleting application:', error)
+                                  alert(`Error: ${error.message || 'Failed to delete application'}`)
+                                }
+                              }}
                               className="text-destructive hover:text-destructive hover:bg-destructive/10"
                             >
                               <Trash2 className="h-4 w-4" />

@@ -30,18 +30,28 @@ interface JobCardProps {
 
 export function JobCard({ job, isSaved, onSave, onViewDetails }: JobCardProps) {
   const [isHovered, setIsHovered] = useState(false)
+  const [isApplying, setIsApplying] = useState(false)
   const { applyToJob, hasApplied } = useJobs()
   const isApplied = hasApplied(job.id)
 
-  const handleApply = (e: React.MouseEvent) => {
+  const handleApply = async (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!isApplied) {
-      applyToJob(job.id, {
-        jobId: job.id,
-        applicantId: 1,
-        applicantName: "Sarah Chen",
-        applicantEmail: "sarah.chen@email.com",
-      })
+    if (!isApplied && !isApplying) {
+      setIsApplying(true)
+      try {
+        await applyToJob(job.id, {
+          jobId: job.id,
+          applicantId: 1,
+          applicantName: "Sarah Chen",
+          applicantEmail: "sarah.chen@email.com",
+        })
+      } catch (error: any) {
+        console.error('Failed to apply to job:', error)
+        // Show error message to user
+        alert(error.message || 'Failed to apply to job. Please try again.')
+      } finally {
+        setIsApplying(false)
+      }
     }
   }
 
@@ -173,12 +183,14 @@ export function JobCard({ job, isSaved, onSave, onViewDetails }: JobCardProps) {
           </Button>
           <Button
             onClick={handleApply}
-            disabled={isApplied}
+            disabled={isApplied || isApplying}
             className={`flex-1 hover:scale-105 transition-all duration-200 hover:shadow-lg ${
               isApplied ? "bg-green-600 hover:bg-green-600" : ""
             }`}
           >
-            {isApplied ? (
+            {isApplying ? (
+              "Applying..."
+            ) : isApplied ? (
               <>
                 <Check className="h-4 w-4 mr-2" />
                 Applied

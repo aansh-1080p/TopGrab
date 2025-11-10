@@ -1,12 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
 import { X } from "lucide-react"
+import { useJobs } from "@/lib/job-context"
 
 interface FilterPanelProps {
   isOpen: boolean
@@ -14,10 +15,20 @@ interface FilterPanelProps {
 }
 
 export function FilterPanel({ isOpen, onClose }: FilterPanelProps) {
-  const [salaryRange, setSalaryRange] = useState([50000])
-  const [selectedJobTypes, setSelectedJobTypes] = useState<string[]>([])
-  const [selectedLocations, setSelectedLocations] = useState<string[]>([])
-  const [isRemote, setIsRemote] = useState(false)
+  const { filters, updateFilters } = useJobs()
+  const [salaryMin, setSalaryMin] = useState<number>(filters.salaryMin || 0)
+  const [selectedJobTypes, setSelectedJobTypes] = useState<string[]>(filters.jobTypes || [])
+  const [selectedLocations, setSelectedLocations] = useState<string[]>(filters.locations || [])
+  const [isRemote, setIsRemote] = useState<boolean>(filters.remote || false)
+
+  useEffect(() => {
+    if (isOpen) {
+      setSalaryMin(filters.salaryMin || 0)
+      setSelectedJobTypes(filters.jobTypes || [])
+      setSelectedLocations(filters.locations || [])
+      setIsRemote(filters.remote || false)
+    }
+  }, [isOpen, filters])
 
   if (!isOpen) return null
 
@@ -26,18 +37,41 @@ export function FilterPanel({ isOpen, onClose }: FilterPanelProps) {
 
   const handleJobTypeChange = (jobType: string, checked: boolean) => {
     if (checked) {
-      setSelectedJobTypes([...selectedJobTypes, jobType])
+      setSelectedJobTypes((prev) => [...prev, jobType])
     } else {
-      setSelectedJobTypes(selectedJobTypes.filter((type) => type !== jobType))
+      setSelectedJobTypes((prev) => prev.filter((type) => type !== jobType))
     }
   }
 
   const handleLocationChange = (location: string, checked: boolean) => {
     if (checked) {
-      setSelectedLocations([...selectedLocations, location])
+      setSelectedLocations((prev) => [...prev, location])
     } else {
-      setSelectedLocations(selectedLocations.filter((loc) => loc !== location))
+      setSelectedLocations((prev) => prev.filter((loc) => loc !== location))
     }
+  }
+
+  const handleApply = () => {
+    updateFilters({
+      jobTypes: selectedJobTypes,
+      locations: selectedLocations,
+      remote: isRemote,
+      salaryMin,
+    })
+    onClose()
+  }
+
+  const handleClear = () => {
+    setSelectedJobTypes([])
+    setSelectedLocations([])
+    setIsRemote(false)
+    setSalaryMin(0)
+    updateFilters({
+      jobTypes: [],
+      locations: [],
+      remote: false,
+      salaryMin: 0,
+    })
   }
 
   return (
@@ -134,27 +168,31 @@ export function FilterPanel({ isOpen, onClose }: FilterPanelProps) {
               <h3 className="font-semibold mb-3">Minimum Salary</h3>
               <div className="space-y-4">
                 <Slider
-                  value={salaryRange}
-                  onValueChange={setSalaryRange}
-                  max={200000}
-                  min={30000}
+                  value={[salaryMin]}
+                  onValueChange={(value) => setSalaryMin(value[0])}
+                  max={300000}
+                  min={0}
                   step={5000}
                   className="w-full"
                 />
                 <div className="text-center text-sm text-muted-foreground bg-muted/50 rounded-lg p-2 transition-all duration-200">
-                  ${salaryRange[0].toLocaleString()}+ per year
+                  ${salaryMin.toLocaleString()}+ per year
                 </div>
               </div>
             </div>
 
             {/* Action Buttons */}
             <div className="space-y-3 pt-6 border-t animate-in fade-in slide-in-from-bottom duration-300 delay-500">
-              <Button className="w-full hover:scale-105 transition-all duration-200 shadow-lg hover:shadow-xl">
+              <Button
+                className="w-full hover:scale-105 transition-all duration-200 shadow-lg hover:shadow-xl"
+                onClick={handleApply}
+              >
                 Apply Filters
               </Button>
               <Button
                 variant="outline"
                 className="w-full bg-transparent hover:bg-destructive/10 hover:text-destructive hover:border-destructive transition-all duration-200"
+                onClick={handleClear}
               >
                 Clear All
               </Button>

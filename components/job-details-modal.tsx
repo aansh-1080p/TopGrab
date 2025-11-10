@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -14,20 +15,30 @@ interface JobDetailsModalProps {
 
 export function JobDetailsModal({ job, isOpen, onClose }: JobDetailsModalProps) {
   const { applyToJob, hasApplied, toggleSaveJob, savedJobs } = useJobs()
+  const [isApplying, setIsApplying] = useState(false)
 
   if (!isOpen || !job) return null
 
   const isApplied = hasApplied(job.id)
   const isSaved = savedJobs.includes(job.id)
 
-  const handleApply = () => {
-    if (!isApplied) {
-      applyToJob(job.id, {
-        jobId: job.id,
-        applicantId: 1,
-        applicantName: "Sarah Chen",
-        applicantEmail: "sarah.chen@email.com",
-      })
+  const handleApply = async () => {
+    if (!isApplied && !isApplying) {
+      setIsApplying(true)
+      try {
+        await applyToJob(job.id, {
+          jobId: job.id,
+          applicantId: 1,
+          applicantName: "Sarah Chen",
+          applicantEmail: "sarah.chen@email.com",
+        })
+      } catch (error: any) {
+        console.error('Failed to apply to job:', error)
+        // Show error message to user
+        alert(error.message || 'Failed to apply to job. Please try again.')
+      } finally {
+        setIsApplying(false)
+      }
     }
   }
 
@@ -131,9 +142,11 @@ export function JobDetailsModal({ job, isOpen, onClose }: JobDetailsModalProps) 
             <Button
               className={`flex-1 ${isApplied ? "bg-green-600 hover:bg-green-600" : ""}`}
               onClick={handleApply}
-              disabled={isApplied}
+              disabled={isApplied || isApplying}
             >
-              {isApplied ? (
+              {isApplying ? (
+                "Applying..."
+              ) : isApplied ? (
                 <>
                   <Check className="h-4 w-4 mr-2" />
                   Applied

@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { createContext, useContext, useState } from "react"
+import { createContext, useContext, useState, useEffect } from "react"
 
 export interface Job {
   id: number
@@ -27,6 +27,7 @@ export interface Job {
 
 export interface Application {
   id: number
+  mongoId?: string // MongoDB ObjectId string for API calls
   jobId: number
   applicantId: number
   applicantName: string
@@ -57,9 +58,10 @@ interface JobContextType {
   loading: boolean
 
   // Job management
-  addJob: (job: Omit<Job, "id" | "postedDate" | "applicants">) => void
+  addJob: (job: Omit<Job, "id" | "postedDate" | "applicants"> | Job) => void
   updateJob: (id: number, updates: Partial<Job>) => void
   deleteJob: (id: number) => void
+  refreshJobs: () => Promise<void>
 
   // Application management
   applyToJob: (jobId: number, applicationData: Omit<Application, "id" | "appliedDate" | "status" | "rating">) => void
@@ -87,165 +89,37 @@ interface JobContextType {
 
 const JobContext = createContext<JobContextType | undefined>(undefined)
 
-// Mock data - in a real app, this would come from an API
-const mockJobs: Job[] = [
-  {
-    id: 1,
-    title: "Senior Frontend Developer",
-    company: "TechCorp Inc.",
-    location: "San Francisco, CA",
-    salary: "$120k - $160k",
-    type: "Full-time",
-    remote: true,
-    description:
-      "We're looking for a senior frontend developer to join our team and help build the next generation of web applications. You'll work with cutting-edge technologies and collaborate with a talented team of engineers.",
-    requirements: ["React", "TypeScript", "Next.js", "Tailwind CSS", "GraphQL"],
-    postedDate: "2024-01-15",
-    deadline: "2024-02-28",
-    applicants: 45,
-    status: "Active",
-    employerId: 1,
-    category: "Engineering",
-    experience: "Senior",
-    benefits: ["Health Insurance", "401k", "Remote Work", "Flexible Hours"],
-    companySize: "50-200",
-    industry: "Technology",
-  },
-  {
-    id: 2,
-    title: "Product Designer",
-    company: "Design Studio",
-    location: "New York, NY",
-    salary: "$90k - $130k",
-    type: "Full-time",
-    remote: false,
-    description:
-      "Join our creative team as a product designer and help shape user experiences that delight millions of users worldwide.",
-    requirements: ["Figma", "Adobe Creative Suite", "User Research", "Prototyping", "Design Systems"],
-    postedDate: "2024-01-10",
-    deadline: "2024-02-15",
-    applicants: 23,
-    status: "Active",
-    employerId: 2,
-    category: "Design",
-    experience: "Mid-level",
-    benefits: ["Health Insurance", "Creative Budget", "Learning Stipend"],
-    companySize: "10-50",
-    industry: "Design",
-  },
-  {
-    id: 3,
-    title: "Full Stack Engineer",
-    company: "StartupXYZ",
-    location: "Austin, TX",
-    salary: "$100k - $140k",
-    type: "Full-time",
-    remote: true,
-    description: "Looking for a versatile full stack engineer to help build and scale our platform from the ground up.",
-    requirements: ["Node.js", "React", "PostgreSQL", "AWS", "Docker"],
-    postedDate: "2024-01-08",
-    deadline: "2024-03-01",
-    applicants: 67,
-    status: "Active",
-    employerId: 3,
-    category: "Engineering",
-    experience: "Mid-level",
-    benefits: ["Equity", "Health Insurance", "Remote Work"],
-    companySize: "10-50",
-    industry: "Technology",
-  },
-  {
-    id: 4,
-    title: "DevOps Engineer",
-    company: "CloudTech",
-    location: "Seattle, WA",
-    salary: "$110k - $150k",
-    type: "Full-time",
-    remote: true,
-    description: "Help us scale our infrastructure and improve our deployment processes.",
-    requirements: ["Docker", "Kubernetes", "AWS", "Terraform", "CI/CD"],
-    postedDate: "2024-01-05",
-    deadline: "2024-02-20",
-    applicants: 34,
-    status: "Active",
-    employerId: 4,
-    category: "Engineering",
-    experience: "Senior",
-    benefits: ["Health Insurance", "Stock Options", "Remote Work"],
-    companySize: "200+",
-    industry: "Cloud Services",
-  },
-  {
-    id: 5,
-    title: "Backend Engineer",
-    company: "DataCorp",
-    location: "Boston, MA",
-    salary: "$95k - $135k",
-    type: "Full-time",
-    remote: false,
-    description: "Join our backend team to build scalable APIs and data processing systems.",
-    requirements: ["Python", "Django", "PostgreSQL", "Redis", "Celery"],
-    postedDate: "2024-01-03",
-    deadline: "2024-01-31",
-    applicants: 28,
-    status: "Closed",
-    employerId: 5,
-    category: "Engineering",
-    experience: "Mid-level",
-    benefits: ["Health Insurance", "401k", "Learning Budget"],
-    companySize: "50-200",
-    industry: "Data Analytics",
-  },
-]
+// All jobs and applications are now fetched from the database only
+// No mock/dummy data is used
 
-const mockApplications: Application[] = [
-  {
-    id: 1,
-    jobId: 1,
-    applicantId: 1,
-    applicantName: "Sarah Chen",
-    applicantEmail: "sarah.chen@email.com",
-    status: "Shortlisted",
-    appliedDate: "2024-01-16",
-    rating: 0,
-  },
-  {
-    id: 2,
-    jobId: 2,
-    applicantId: 1,
-    applicantName: "Sarah Chen",
-    applicantEmail: "sarah.chen@email.com",
-    status: "Pending",
-    appliedDate: "2024-01-10",
-    rating: 0,
-  },
-  {
-    id: 3,
-    jobId: 3,
-    applicantId: 1,
-    applicantName: "Sarah Chen",
-    applicantEmail: "sarah.chen@email.com",
-    status: "Selected",
-    appliedDate: "2024-01-08",
-    rating: 0,
-  },
-  {
-    id: 4,
-    jobId: 5,
-    applicantId: 1,
-    applicantName: "Sarah Chen",
-    applicantEmail: "sarah.chen@email.com",
-    status: "Rejected",
-    appliedDate: "2024-01-05",
-    rating: 0,
-  },
-]
+// Helper function to convert MongoDB _id string to numeric ID
+function stringIdToNumber(id: string): number {
+  // Convert string to a numeric hash
+  let hash = 0
+  for (let i = 0; i < id.length; i++) {
+    const char = id.charCodeAt(i)
+    hash = ((hash << 5) - hash) + char
+    hash = hash & hash // Convert to 32-bit integer
+  }
+  return Math.abs(hash) || 1000000 + Math.floor(Math.random() * 1000000) // Ensure positive number, fallback if 0
+}
+
+function parseSalaryValue(salary: string): number {
+  if (!salary) return 0
+  const match = salary.toLowerCase().match(/(\d+(?:\.\d+)?)(\s*[km])?/)
+  if (!match) return 0
+  let value = parseFloat(match[1])
+  const unit = match[2]?.trim()
+  if (unit === 'k') value *= 1000
+  else if (unit === 'm') value *= 1000000
+  return Math.round(value)
+}
 
 export function JobProvider({ children }: { children: React.ReactNode }) {
-  const [jobs, setJobs] = useState<Job[]>(mockJobs)
-  const [applications, setApplications] = useState<Application[]>(mockApplications)
+  const [jobs, setJobs] = useState<Job[]>([])
+  const [applications, setApplications] = useState<Application[]>([])
   const [savedJobs, setSavedJobs] = useState<number[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [filters, setFilters] = useState<JobFilters>({
     search: "",
     jobTypes: [],
@@ -257,15 +131,230 @@ export function JobProvider({ children }: { children: React.ReactNode }) {
     categories: [],
   })
 
-  // Job management functions
-  const addJob = (jobData: Omit<Job, "id" | "postedDate" | "applicants">) => {
-    const newJob: Job = {
-      ...jobData,
-      id: Math.max(...jobs.map((j) => j.id)) + 1,
-      postedDate: new Date().toISOString().split("T")[0],
-      applicants: 0,
+  // Function to fetch jobs from database only (no mock data)
+  const fetchCustomJobs = async () => {
+    try {
+      setLoading(true)
+      const response = await fetch('/api/jobs', {
+        credentials: 'include',
+        cache: 'no-store', // Always fetch fresh data from database
+      })
+
+      if (response.ok) {
+        // Check if response is JSON before parsing
+        const contentType = response.headers.get('content-type')
+        if (contentType && contentType.includes('application/json')) {
+          const dbJobs = await response.json()
+          
+          // Convert database jobs to match Job interface
+          // Keep MongoDB ObjectId as mongoId for API calls, but use numeric ID for frontend compatibility
+          const formattedJobs: Job[] = dbJobs.map((job: any) => ({
+            ...job,
+            id: stringIdToNumber(job.id), // Convert MongoDB _id string to numeric ID for frontend
+            mongoId: job.id, // Keep original MongoDB ObjectId string for API calls
+            employerId: stringIdToNumber(job.employerId || '0'), // Convert employerId too
+          }))
+
+          // Only use database jobs - no mock data
+          setJobs(formattedJobs)
+          console.log(`✅ Loaded ${formattedJobs.length} jobs from database`)
+        } else {
+          // Response is not JSON (might be HTML redirect)
+          const text = await response.text()
+          if (text.includes('<!DOCTYPE') || text.includes('<html')) {
+            console.error('Received HTML instead of JSON - authentication may have expired')
+            setJobs([])
+          } else {
+            // Try to parse as JSON anyway
+            try {
+              const dbJobs = JSON.parse(text)
+              const formattedJobs: Job[] = dbJobs.map((job: any) => ({
+                ...job,
+                id: stringIdToNumber(job.id),
+                mongoId: job.id,
+                employerId: stringIdToNumber(job.employerId || '0'),
+              }))
+              setJobs(formattedJobs)
+            } catch {
+              setJobs([])
+            }
+          }
+        }
+      } else if (response.status === 401 || response.status === 403) {
+        console.error('Authentication error when fetching jobs')
+        setJobs([])
+      } else {
+        console.error('Failed to fetch jobs from database:', response.status)
+        // Set empty array if API fails - no fallback to mock data
+        setJobs([])
+      }
+    } catch (error) {
+      console.error('Error fetching jobs from database:', error)
+      // Set empty array on error - no fallback to mock data
+      setJobs([])
+    } finally {
+      setLoading(false)
     }
-    setJobs((prev) => [newJob, ...prev])
+  }
+
+  // Function to fetch applications from database (only for job seekers)
+  const fetchApplicationsFromDB = async () => {
+    try {
+      // First check if user is authenticated and what role they have
+      const profileResponse = await fetch('/api/user/profile', {
+        credentials: 'include',
+        cache: 'no-store',
+      })
+
+      if (!profileResponse.ok) {
+        // Not authenticated or error - don't fetch applications
+        setApplications([])
+        return
+      }
+
+      // Check if response is JSON before parsing
+      const contentType = profileResponse.headers.get('content-type')
+      let userProfile
+      if (contentType && contentType.includes('application/json')) {
+        userProfile = await profileResponse.json()
+      } else {
+        // Response is not JSON - might be HTML redirect
+        const text = await profileResponse.text()
+        if (text.includes('<!DOCTYPE') || text.includes('<html')) {
+          console.warn('Received HTML instead of JSON for user profile')
+          setApplications([])
+          return
+        }
+        try {
+          userProfile = JSON.parse(text)
+        } catch {
+          setApplications([])
+          return
+        }
+      }
+      
+      // Only fetch applications if user is a job seeker
+      if (userProfile.role !== 'job-seeker') {
+        // User is an employer or guest - don't fetch applications
+        setApplications([])
+        return
+      }
+
+      const response = await fetch('/api/my-applications', {
+        credentials: 'include',
+        cache: 'no-store',
+      })
+
+      if (response.ok) {
+        // Check if response is JSON before parsing
+        const contentType = response.headers.get('content-type')
+        let dbApplications
+        if (contentType && contentType.includes('application/json')) {
+          dbApplications = await response.json()
+        } else {
+          // Response is not JSON - might be HTML redirect
+          const text = await response.text()
+          if (text.includes('<!DOCTYPE') || text.includes('<html')) {
+            console.warn('Received HTML instead of JSON for applications')
+            setApplications([])
+            return
+          }
+          try {
+            dbApplications = JSON.parse(text)
+          } catch {
+            setApplications([])
+            return
+          }
+        }
+        
+        // Convert database applications to match Application interface
+        // Map jobId from MongoDB ObjectId string to numeric ID used in frontend
+        // Use functional setState to get current jobs value
+        setJobs((currentJobs) => {
+          const formattedApplications: Application[] = dbApplications.map((app: any) => {
+            // Find the job in the current jobs array to get its numeric ID
+            const job = currentJobs.find((j: any) => j.mongoId === app.jobId)
+            // If job not found, use the jobId from the API response and convert it
+            const numericJobId = job ? job.id : stringIdToNumber(app.jobId)
+            
+            return {
+              id: stringIdToNumber(app.id || app.applicationId),
+              mongoId: app.id || app.applicationId, // Store MongoDB ObjectId for API calls
+              jobId: numericJobId,
+              applicantId: stringIdToNumber(app.applicantId || '0'),
+              applicantName: app.applicantName || 'Unknown',
+              applicantEmail: app.applicantEmail || '',
+              status: app.status || 'Pending',
+              appliedDate: app.appliedDate || new Date().toISOString().split('T')[0],
+              rating: app.rating || 0,
+            }
+          })
+
+          setApplications(formattedApplications)
+          console.log(`✅ Loaded ${formattedApplications.length} applications from database`)
+          return currentJobs // Return unchanged jobs
+        })
+      } else {
+        // Only log error if it's not a 403 (expected for employers)
+        if (response.status !== 403) {
+          console.error('Failed to fetch applications from database:', response.status)
+        }
+        setApplications([])
+      }
+    } catch (error) {
+      console.error('Error fetching applications from database:', error)
+      setApplications([])
+    }
+  }
+
+  // Fetch custom jobs from database on mount
+  useEffect(() => {
+    fetchCustomJobs()
+  }, [])
+
+  // Fetch applications when jobs are loaded (so we can map jobIds correctly)
+  useEffect(() => {
+    if (jobs.length > 0) {
+      fetchApplicationsFromDB()
+    }
+  }, [jobs]) // Re-fetch when jobs change
+
+  // Refresh jobs function (can be called after posting a new job)
+  const refreshJobs = async () => {
+    await fetchCustomJobs()
+    // Also refresh applications after refreshing jobs
+    await fetchApplicationsFromDB()
+  }
+
+  // Job management functions
+  const addJob = (jobData: Omit<Job, "id" | "postedDate" | "applicants"> | Job) => {
+    // If job already has an id (from database), use it; otherwise generate one
+    let newJob: Job
+    if ('id' in jobData && typeof jobData.id === 'number') {
+      newJob = {
+        ...jobData,
+        postedDate: jobData.postedDate || new Date().toISOString().split("T")[0],
+        applicants: jobData.applicants || 0,
+      } as Job
+    } else {
+      newJob = {
+        ...jobData,
+        id: jobs.length > 0 ? Math.max(...jobs.map((j) => j.id), 0) + 1 : 1,
+        postedDate: new Date().toISOString().split("T")[0],
+        applicants: 0,
+      } as Job
+    }
+    
+    // Add to state, but only if not already present (avoid duplicates)
+    setJobs((prev) => {
+      // Check if job with this id already exists
+      const exists = prev.some((j) => j.id === newJob.id)
+      if (exists) {
+        return prev // Don't add duplicate
+      }
+      // Add new job at the beginning of the list (most recent first)
+      return [newJob, ...prev]
+    })
   }
 
   const updateJob = (id: number, updates: Partial<Job>) => {
@@ -278,21 +367,118 @@ export function JobProvider({ children }: { children: React.ReactNode }) {
   }
 
   // Application management functions
-  const applyToJob = (
+  const applyToJob = async (
     jobId: number,
     applicationData: Omit<Application, "id" | "appliedDate" | "status" | "rating">,
   ) => {
-    const newApplication: Application = {
-      ...applicationData,
-      id: Math.max(...applications.map((a) => a.id), 0) + 1,
-      appliedDate: new Date().toISOString().split("T")[0],
-      status: "Pending",
-      rating: 0,
-    }
-    setApplications((prev) => [newApplication, ...prev])
+    try {
+      // Find the job in the current jobs list to get its MongoDB ObjectId
+      const job = jobs.find((j) => j.id === jobId);
+      
+      if (!job) {
+        throw new Error(`Job with ID ${jobId} not found in current jobs list. Please refresh the page.`);
+      }
+      
+      const mongoJobId = (job as any)?.mongoId;
+      
+      // Check if this is a mock job (doesn't have mongoId)
+      if (!mongoJobId) {
+        // This is a mock job, not from the database
+        // We can't apply to mock jobs - they don't exist in the database
+        throw new Error(
+          `This is a sample job and cannot be applied to. Please apply to jobs posted by employers.`
+        );
+      }
+      
+      console.log('📤 Applying to job:', {
+        numericJobId: jobId,
+        mongoJobId: mongoJobId,
+        jobTitle: job.title,
+        company: job.company,
+      });
+      
+      // Call the API to save the application to the database
+      const response = await fetch('/api/applications', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          jobId: mongoJobId, // Use MongoDB ObjectId string (we've already verified it exists)
+          coverLetter: '',
+          resume: '',
+        }),
+      })
 
-    // Update job applicant count
-    setJobs((prev) => prev.map((job) => (job.id === jobId ? { ...job, applicants: job.applicants + 1 } : job)))
+      if (!response.ok) {
+        // Clone the response so we can read it multiple times if needed
+        const responseClone = response.clone();
+        let errorData;
+        let errorMessage = 'Failed to submit application';
+        
+        try {
+          errorData = await response.json();
+          errorMessage = errorData.message || errorData.error?.message || errorMessage;
+        } catch (parseError) {
+          // If response is not JSON, try to get text from the clone
+          try {
+            const errorText = await responseClone.text();
+            errorMessage = errorText || `Server returned: ${response.status} ${response.statusText}`;
+          } catch (textError) {
+            // If both fail, use status info
+            errorMessage = `Server returned: ${response.status} ${response.statusText}`;
+          }
+        }
+        
+        console.error('❌ API Error Response:', {
+          status: response.status,
+          statusText: response.statusText,
+          errorData: errorData || 'Could not parse error response',
+          jobId: jobId,
+          mongoJobId: mongoJobId,
+          errorMessage,
+        });
+        
+        throw new Error(errorMessage);
+      }
+
+      const application = await response.json()
+
+      // Update local state after successful API call
+      // Ensure jobId matches the numeric ID used in the frontend
+      const newApplication: Application = {
+        ...applicationData,
+        jobId: jobId, // Use the numeric jobId from the frontend (not the MongoDB ObjectId from API)
+        id: parseInt(application.id) || Math.max(...(applications.length > 0 ? applications.map((a) => a.id) : [0]), 0) + 1,
+        appliedDate: application.appliedDate || new Date().toISOString().split("T")[0],
+        status: application.status || "Pending",
+        rating: application.rating || 0,
+      }
+      
+      // Add to applications state - this will trigger hasApplied to return true
+      setApplications((prev) => {
+        // Check if already exists to avoid duplicates
+        const exists = prev.some((app) => app.jobId === jobId)
+        if (exists) {
+          return prev
+        }
+        return [newApplication, ...prev]
+      })
+
+      // Update job applicant count
+      setJobs((prev) => prev.map((job) => (job.id === jobId ? { ...job, applicants: job.applicants + 1 } : job)))
+      
+      // Refresh applications from database to ensure data is up to date
+      await fetchApplicationsFromDB()
+      
+      // Refresh jobs to ensure data is up to date
+      await refreshJobs()
+    } catch (error: any) {
+      console.error('Failed to apply to job:', error)
+      // You might want to show a toast notification here
+      throw error // Re-throw so calling code can handle it
+    }
   }
 
   const updateApplicationStatus = (applicationId: number, status: Application["status"]) => {
@@ -317,6 +503,7 @@ export function JobProvider({ children }: { children: React.ReactNode }) {
   }
 
   const hasApplied = (jobId: number) => {
+    // Check if any application exists for this jobId
     return applications.some((app) => app.jobId === jobId)
   }
 
@@ -373,8 +560,8 @@ export function JobProvider({ children }: { children: React.ReactNode }) {
       }
 
       // Salary filter
-      const jobSalaryMin = Number.parseInt(job.salary.replace(/[^0-9]/g, "").slice(0, -3) + "000")
-      if (jobSalaryMin < filters.salaryMin) {
+      const jobSalaryMin = parseSalaryValue(job.salary)
+      if (filters.salaryMin > 0 && jobSalaryMin < filters.salaryMin) {
         return false
       }
 
@@ -427,6 +614,7 @@ export function JobProvider({ children }: { children: React.ReactNode }) {
     addJob,
     updateJob,
     deleteJob,
+    refreshJobs,
     applyToJob,
     updateApplicationStatus,
     rateApplicant,

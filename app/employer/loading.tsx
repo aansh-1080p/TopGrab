@@ -10,7 +10,7 @@ export default function Loading() {
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center space-x-2">
               <Briefcase className="h-8 w-8 text-primary" />
-              <span className="font-geist text-2xl font-bold text-foreground">QuickHire</span>
+              <span className="font-geist text-2xl font-bold text-foreground">TopGrade</span>
             </div>
             <div className="flex items-center space-x-4">
               <Skeleton className="h-8 w-8 rounded-full" />

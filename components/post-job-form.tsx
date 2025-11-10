@@ -1,8 +1,7 @@
 "use client"
 
-import type React from "react"
-
-import { useState } from "react"
+import React, { useState, useEffect } from "react"
+import { useJobs } from "@/lib/job-context"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -13,8 +12,10 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { LoadingSpinner } from "@/components/ui/loading-spinner"
 import { X, Plus, CheckCircle } from "lucide-react"
+import { useToast } from "@/hooks/use-toast"
 
 export function PostJobForm() {
+  const { toast } = useToast()
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -31,6 +32,41 @@ export function PostJobForm() {
   const [newSkill, setNewSkill] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
+  const [employerProfile, setEmployerProfile] = useState<any>(null)
+
+  // Fetch employer profile on mount to get company name
+  useEffect(() => {
+    async function fetchEmployerProfile() {
+      try {
+        // Fetch from employer profile endpoint to get company details
+        const response = await fetch('/api/employer/profile', {
+          credentials: 'include',
+        })
+        if (response.ok) {
+          // Check if response is JSON before parsing
+          const contentType = response.headers.get('content-type')
+          if (contentType && contentType.includes('application/json')) {
+            const data = await response.json()
+            setEmployerProfile(data)
+          } else {
+            // Response is not JSON (might be HTML redirect)
+            const text = await response.text()
+            if (!text.includes('<!DOCTYPE') && !text.includes('<html')) {
+              try {
+                const data = JSON.parse(text)
+                setEmployerProfile(data)
+              } catch {
+                console.error('Failed to parse employer profile response')
+              }
+            }
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching employer profile:', error)
+      }
+    }
+    fetchEmployerProfile()
+  }, [])
 
   const handleInputChange = (field: string, value: string | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
@@ -47,16 +83,111 @@ export function PostJobForm() {
     setSkills(skills.filter((skill) => skill !== skillToRemove))
   }
 
+  const { refreshJobs } = useJobs()
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsSubmitting(true)
 
     try {
-      // Simulate API call delay
-      await new Promise((resolve) => setTimeout(resolve, 2000))
+      // Fetch employer profile if not already loaded
+      let employer = employerProfile
+      if (!employer) {
+        const profileResponse = await fetch('/api/employer/profile', {
+          credentials: 'include',
+        })
+        if (profileResponse.ok) {
+          // Check if response is JSON before parsing
+          const contentType = profileResponse.headers.get('content-type')
+          if (contentType && contentType.includes('application/json')) {
+            employer = await profileResponse.json()
+          } else {
+            // Response is not JSON (might be HTML redirect)
+            const text = await profileResponse.text()
+            if (!text.includes('<!DOCTYPE') && !text.includes('<html')) {
+              try {
+                employer = JSON.parse(text)
+              } catch {
+                console.error('Failed to parse employer profile response')
+              }
+            }
+          }
+        }
+      }
 
-      console.log("Job posted:", { ...formData, skills })
+      // Build salary string
+      const salaryStr = formData.salaryMin && formData.salaryMax
+        ? `$${formData.salaryMin}k - $${formData.salaryMax}k`
+        : formData.salaryMin
+        ? `$${formData.salaryMin}k+`
+        : ''
+
+      const jobData = {
+        title: formData.title,
+        company: employer?.name || "Company Name",
+        location: formData.location,
+        salary: salaryStr,
+        type: formData.jobType || "Full-time",
+        remote: formData.remote,
+        description: formData.description,
+        requirements: skills,
+        deadline: formData.deadline || undefined,
+        status: "Active" as const,
+        category: formData.jobType || "Not Specified",
+        experience: "Not Specified",
+        benefits: [],
+        companySize: employer?.size || "50-200",
+        industry: employer?.industry || "Technology",
+      }
+
+      // Save to database via API
+      const response = await fetch('/api/jobs', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(jobData),
+      })
+
+      if (!response.ok) {
+        // Check if response is JSON before parsing
+        const contentType = response.headers.get('content-type')
+        let errorData
+        if (contentType && contentType.includes('application/json')) {
+          errorData = await response.json()
+        } else {
+          // Response is not JSON - might be HTML redirect
+          const text = await response.text()
+          if (text.includes('<!DOCTYPE') || text.includes('<html')) {
+            throw new Error('Session expired. Please log in again.')
+          }
+          try {
+            errorData = JSON.parse(text)
+          } catch {
+            throw new Error('Failed to post job. Please try again.')
+          }
+        }
+        throw new Error(errorData.message || 'Failed to post job')
+      }
+
+      // Check if response is JSON before parsing
+      const contentType = response.headers.get('content-type')
+      if (contentType && contentType.includes('application/json')) {
+        await response.json() // Job is saved to database
+      } else {
+        // Response is not JSON - consume the response anyway
+        await response.text()
+      }
+      
+      // Refresh jobs list to show the new job in real-time
+      await refreshJobs()
+
       setIsSuccess(true)
+      toast({
+        title: "Success",
+        description: "Job posted successfully and is now visible to job seekers!",
+      })
 
       // Auto reset form after success
       setTimeout(() => {
@@ -75,8 +206,13 @@ export function PostJobForm() {
         })
         setSkills([])
       }, 3000)
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to post job:", error)
+      toast({
+        title: "Error",
+        description: error.message || "Failed to post job. Please try again.",
+        variant: "destructive",
+      })
     } finally {
       setIsSubmitting(false)
     }

@@ -1,5 +1,7 @@
 "use client"
 
+import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -14,22 +16,23 @@ import {
   ChevronRight,
 } from "lucide-react"
 import { MainNav } from "@/components/navigation/main-nav"
-import { useEffect, useState } from "react"
 
 function AnimatedCounter({ end, duration = 2000, suffix = "" }: { end: number; duration?: number; suffix?: string }) {
   const [count, setCount] = useState(0)
 
   useEffect(() => {
-    let startTime: number
+    let startTime: number | null = null
     let animationFrame: number
 
+    setCount(0)
+
     const animate = (currentTime: number) => {
-      if (!startTime) startTime = currentTime
+      if (startTime === null) startTime = currentTime
       const progress = Math.min((currentTime - startTime) / duration, 1)
 
-      // Easing function for smooth animation
+
       const easeOutQuart = 1 - Math.pow(1 - progress, 4)
-      setCount(Math.floor(easeOutQuart * end))
+      setCount(Math.floor(easeOutQuart * (end || 0)))
 
       if (progress < 1) {
         animationFrame = requestAnimationFrame(animate)
@@ -49,80 +52,138 @@ function AnimatedCounter({ end, duration = 2000, suffix = "" }: { end: number; d
 }
 
 export default function LandingPage() {
+  const router = useRouter()
   const [currentStoryIndex, setCurrentStoryIndex] = useState(0)
+  const [stats, setStats] = useState({ jobs: 0, jobSeekers: 0, companies: 0 })
+
+
+  useEffect(() => {
+    async function checkAuthAndRedirect() {
+      try {
+        const response = await fetch('/api/user/profile', {
+          method: 'GET',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        })
+        
+        if (response.ok) {
+          const data = await response.json()
+          if (data.role === 'job-seeker') {
+            router.replace('/job-seeker')
+          }
+        }
+      } 
+      catch (err) {
+
+      }
+    }
+
+    checkAuthAndRedirect()
+  }, [router])
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function loadStats() {
+      try {
+        const response = await fetch('/api/stats', { cache: 'no-store' })
+        if (!response.ok) return
+        const data = await response.json()
+        if (isMounted && data) {
+          setStats({
+            jobs: Number(data.jobs) || 0,
+            jobSeekers: Number(data.jobSeekers) || 0,
+            companies: Number(data.companies) || 0,
+          })
+        }
+      } catch (error) {
+        console.error('Failed to fetch stats:', error)
+      }
+    }
+
+    loadStats()
+    const interval = setInterval(loadStats, 30000)
+
+    return () => {
+      isMounted = false
+      clearInterval(interval)
+    }
+  }, [])
 
   const successStories = [
     {
-      name: "Sarah Chen",
-      role: "Software Engineer",
+      name: "Hemant Singh",
+      role: "IIITA Student",
       type: "job-seeker",
       icon: Users,
       color: "primary",
       testimonial:
-        "Found my dream job at a tech startup within 2 weeks. The platform made it so easy to showcase my skills and connect with the right employers.",
+        "I found my dream job at a tech startup within just two weeks! The platform made it so easy to showcase my skills and connect with the right people. Still feels unreal!",
     },
     {
-      name: "TechCorp Inc.",
-      role: "HR Director",
+      name: "CodeVerse Labs",
+      role: "Startup Founder (B.Tech Final Year)",
       type: "employer",
       icon: Building,
       color: "accent",
       testimonial:
-        "QuickHire helped us find 5 amazing developers in just one month. The quality of candidates is exceptional and the process is streamlined.",
+        "We built our entire dev team using TopGrab — all fresh grads with real passion. The hiring process was so smooth it honestly saved us weeks.",
     },
     {
-      name: "Marcus Johnson",
-      role: "Marketing Manager",
+      name: "Niharika Tiwari",
+      role: "NIT Delhi Graduate",
       type: "job-seeker",
       icon: Users,
       color: "primary",
       testimonial:
-        "The platform's matching algorithm is incredible. I received interview requests from companies that were perfect fits for my background.",
+        "TopGrab made job hunting actually fun. I got interview calls from companies that matched my skills perfectly. Landed my first role in UI/UX design!",
     },
     {
-      name: "Emily Rodriguez",
-      role: "UX Designer",
-      type: "job-seeker",
-      icon: Users,
-      color: "primary",
-      testimonial:
-        "After months of searching, I found the perfect remote position through QuickHire. The application process was seamless and professional.",
-    },
-    {
-      name: "InnovateLabs",
-      role: "Startup Founder",
+      name: "Innoventive Minds",
+      role: "Student Startup",
       type: "employer",
       icon: Building,
       color: "accent",
       testimonial:
-        "As a growing startup, we needed to hire fast. QuickHire delivered quality candidates quickly, helping us build our core team in record time.",
+        "We were struggling to find student interns for our AI project. TopGrab helped us connect with amazing peers who actually cared about building cool stuff.",
     },
     {
-      name: "David Park",
-      role: "Data Scientist",
+      name: "Ankit Ekka",
+      role: "2nd year IIITA Student",
       type: "job-seeker",
       icon: Users,
       color: "primary",
       testimonial:
-        "I was impressed by how well the platform understood my technical skills. Got multiple offers from top companies within 3 weeks!",
+        "I got my first paid internship through TopGrab! The platform matched me with a startup looking for exactly my tech stack — it was a perfect fit.",
     },
     {
-      name: "GlobalTech Solutions",
-      role: "Talent Acquisition Lead",
+      name: "Nvidia Campus Team",
+      role: "Campus Startup Team",
       type: "employer",
       icon: Building,
       color: "accent",
       testimonial:
-        "We've hired 15+ professionals through QuickHire this year. The platform saves us countless hours in recruitment and delivers excellent results.",
+        "We hired 4 interns for our mobile app project using TopGrab. Super fast, super reliable, and all from nearby colleges. Total win!",
     },
     {
-      name: "Priya Sharma",
-      role: "Product Manager",
+      name: "Aditi Rameshwaran",
+      role: "CS student at MUJ",
       type: "job-seeker",
       icon: Users,
       color: "primary",
       testimonial:
-        "QuickHire connected me with opportunities I wouldn't have found elsewhere. Now I'm leading product strategy at an amazing company!",
+        "Honestly didn’t expect much, but TopGrab surprised me. Within a week I had interview calls from two startups — now I’m a frontend intern!",
+    },
+    {
+      name: "Tesla Society",
+      role: "College Club Recruiter",
+      type: "employer",
+      icon: Building,
+      color: "accent",
+      testimonial:
+        "We used TopGrab to find campus ambassadors for our event, and it worked flawlessly. The quality of applicants was top-notch.",
     },
   ]
 
@@ -150,7 +211,7 @@ export default function LandingPage() {
               <span className="text-primary"> Opportunity</span>
             </h1>
             <p className="font-manrope text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
-              QuickHire bridges the gap between exceptional job seekers and forward-thinking employers. Find your
+              TopGrab bridges the gap between exceptional job seekers and forward-thinking employers. Find your
               perfect match in minutes, not months.
             </p>
 
@@ -200,7 +261,7 @@ export default function LandingPage() {
                   <Briefcase className="h-8 w-8 text-primary" />
                 </div>
                 <div className="text-5xl font-bold text-primary mb-2 font-geist">
-                  <AnimatedCounter end={15000} suffix="+" />
+                  <AnimatedCounter end={stats.jobs} suffix="+" />
                 </div>
                 <div className="text-muted-foreground font-manrope font-medium">Active Jobs</div>
               </div>
@@ -214,7 +275,7 @@ export default function LandingPage() {
                   <Users className="h-8 w-8 text-blue-500" />
                 </div>
                 <div className="text-5xl font-bold text-blue-500 mb-2 font-geist">
-                  <AnimatedCounter end={50000} suffix="+" />
+                  <AnimatedCounter end={stats.jobSeekers} suffix="+" />
                 </div>
                 <div className="text-muted-foreground font-manrope font-medium">Job Seekers</div>
               </div>
@@ -228,7 +289,7 @@ export default function LandingPage() {
                   <TrendingUp className="h-8 w-8 text-green-500" />
                 </div>
                 <div className="text-5xl font-bold text-green-500 mb-2 font-geist">
-                  <AnimatedCounter end={8500} suffix="+" />
+                  <AnimatedCounter end={stats.companies} suffix="+" />
                 </div>
                 <div className="text-muted-foreground font-manrope font-medium">Companies</div>
               </div>
@@ -255,7 +316,7 @@ export default function LandingPage() {
       <section className="py-20 px-4 sm:px-6 lg:px-8">
         <div className="container mx-auto">
           <div className="text-center mb-16">
-            <h2 className="font-geist text-4xl font-bold text-foreground mb-4">How QuickHire Works</h2>
+            <h2 className="font-geist text-4xl font-bold text-foreground mb-4">How TopGrab Works</h2>
             <p className="font-manrope text-xl text-muted-foreground max-w-2xl mx-auto">
               Our streamlined process makes job searching and hiring effortless for everyone
             </p>
@@ -349,7 +410,7 @@ export default function LandingPage() {
           <div className="text-center mb-16">
             <h2 className="font-geist text-4xl font-bold text-foreground mb-4">Success Stories</h2>
             <p className="font-manrope text-xl text-muted-foreground max-w-2xl mx-auto">
-              Hear from job seekers and employers who found their perfect match through QuickHire
+              Hear from job seekers and employers who found their perfect match through TopGrab
             </p>
           </div>
 
@@ -437,7 +498,7 @@ export default function LandingPage() {
           <div className="max-w-3xl mx-auto">
             <h2 className="font-geist text-4xl font-bold text-foreground mb-6">Ready to Transform Your Career?</h2>
             <p className="font-manrope text-xl text-muted-foreground mb-8">
-              Join thousands of professionals who have already found success through QuickHire
+              Join thousands of professionals who have already found success through TopGrab
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Button size="lg" className="text-lg px-8 py-6 rounded-xl" asChild>
@@ -464,7 +525,7 @@ export default function LandingPage() {
             <div>
               <div className="flex items-center space-x-2 mb-4">
                 <Briefcase className="h-6 w-6 text-primary" />
-                <span className="font-geist text-xl font-bold">QuickHire</span>
+                <span className="font-geist text-xl font-bold">TopGrab</span>
               </div>
               <p className="font-manrope text-muted-foreground">
                 Connecting talent with opportunity through innovative job matching technology.
@@ -547,7 +608,7 @@ export default function LandingPage() {
             </div>
           </div>
           <div className="border-t border-border mt-8 pt-8 text-center font-manrope text-muted-foreground">
-            <p>&copy; 2025 QuickHire. All rights reserved.</p>
+            <p>&copy; 2025 TopGrab. All rights reserved.</p>
           </div>
         </div>
       </footer>
